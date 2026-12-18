@@ -42,6 +42,10 @@ COPY package.json ./
 # Copy application source
 COPY src ./src
 
+# Schema migrations, applied by the platform's pre-deploy step (`dbmate --wait up`) before the new release starts
+COPY --from=ghcr.io/amacneil/dbmate:2.35.1 /usr/local/bin/dbmate /usr/local/bin/dbmate
+COPY db/migrations ./db/migrations
+
 # Source checkouts may use a restrictive umask; keep the runtime readable by the non-root user.
 RUN chmod -R a+rX /app
 

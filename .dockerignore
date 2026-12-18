@@ -41,8 +41,8 @@ cucumber.mjs
 docker-compose.yml
 Dockerfile
 
-# DB migrations (run separately)
-db/
+# Seeds stay out of the image; migrations ship for the pre-deploy step
+db/seeds/
 
 # Misc
 *.log
