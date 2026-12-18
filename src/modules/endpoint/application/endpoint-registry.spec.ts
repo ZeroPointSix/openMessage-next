@@ -118,6 +118,27 @@ test('validates commands before accessing the store', async () => {
   assert.equal(store.findCalls.length, 0);
 });
 
+test('rejects embedded URL credentials on create and update without exposing them', async () => {
+  const store = new MemoryEndpointStore();
+  const createEndpoint = new CreateEndpointService({ store });
+  const updateEndpoint = new UpdateEndpointService({ store });
+  const address = 'https://test-user:private-test-password@example.test/messages';
+  const rejectCredential = (error: unknown) => {
+    assert.ok(error instanceof EndpointRegistryError);
+    assert.equal(error.code, 'INVALID_REQUEST');
+    assert.ok(!error.message.includes('private-test-password'));
+    return true;
+  };
+  await assert.rejects(createEndpoint.execute({ ...endpoint, address }), rejectCredential);
+  assert.equal(store.endpoints.size, 0);
+  await createEndpoint.execute(endpoint);
+  await assert.rejects(
+    updateEndpoint.execute({ endpointId: endpoint.endpointId, address }),
+    rejectCredential,
+  );
+  assert.deepEqual(store.endpoints.get(endpoint.endpointId), endpoint);
+});
+
 function hasCode(expected: string) {
   return (error: unknown) => {
     return error instanceof EndpointRegistryError && error.code === expected;

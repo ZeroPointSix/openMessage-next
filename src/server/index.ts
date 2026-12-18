@@ -5,7 +5,9 @@ import Helmet from '@fastify/helmet';
 import type { TypeBoxTypeProvider } from '@fastify/type-provider-typebox';
 import UnderPressure from '@fastify/under-pressure';
 import type { FastifyInstance } from 'fastify';
+import { checkPostgresHealth } from '#src/adapters/persistence/postgres-health-check.ts';
 import { di } from '#src/server/di/index.ts';
+import { getDb } from '#src/shared/db/postgres.ts';
 
 export default async function createServer(fastify: FastifyInstance) {
   await fastify.register(Helmet, { global: true });
@@ -15,6 +17,7 @@ export default async function createServer(fastify: FastifyInstance) {
   await fastify.register(AutoLoad, {
     dir: path.join(import.meta.dirname, 'plugins'),
     dirNameRoutePrefix: false,
+    ignoreFilter: /\.spec\.[jt]s$/,
   });
 
   await di(fastify);
@@ -37,7 +40,7 @@ export default async function createServer(fastify: FastifyInstance) {
   });
 
   await fastify.register(UnderPressure, {
-    healthCheck: async () => true,
+    healthCheck: () => checkPostgresHealth(getDb()),
     healthCheckInterval: 5000,
     exposeStatusRoute: {
       routeOpts: { logLevel: 'silent' },

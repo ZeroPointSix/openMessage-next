@@ -55,6 +55,20 @@ jobs:
   docker-smoke:
     name: Docker build / smoke
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_DB: openmessage_smoke
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_USER: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -62,10 +76,10 @@ jobs:
         run: docker build -t openmessage-next:ci .
       - name: Start container
         run: >-
-          docker run -d --name app -p 3000:3000
+          docker run -d --name app --network host
           -e NODE_ENV=production -e LOG_LEVEL=warn
-          -e POSTGRES_URL=127.0.0.1:1 -e POSTGRES_USER=ci
-          -e POSTGRES_PASSWORD=ci -e POSTGRES_DB=ci
+          -e POSTGRES_URL=127.0.0.1:5432 -e POSTGRES_USER=postgres
+          -e POSTGRES_PASSWORD=postgres -e POSTGRES_DB=openmessage_smoke
           openmessage-next:ci
       - name: Health check
         run: >-

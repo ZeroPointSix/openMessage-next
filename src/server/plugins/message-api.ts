@@ -14,6 +14,10 @@ import {
 import { getDb } from '#src/shared/db/postgres.ts';
 
 async function messageApiPlugin(fastify: FastifyInstance) {
+  const messageToken = process.env.MESSAGE_API_TOKEN ?? '';
+  if (messageToken && messageToken === process.env.ENDPOINT_CONFIG_TOKEN) {
+    throw new Error('Message API and Endpoint management tokens must be different');
+  }
   const db = getDb();
   const endpointStore = new PostgresEndpointStore(db);
   const messageReadStore = new PostgresMessageReadStore(db);
@@ -37,7 +41,7 @@ async function messageApiPlugin(fastify: FastifyInstance) {
   );
   fastify.decorate('getMessage', new GetMessageService({ store: messageReadStore }));
   fastify.decorate('getInteraction', new GetInteractionService({ store: messageReadStore }));
-  fastify.decorate('messageApiToken', process.env.MESSAGE_API_TOKEN ?? '');
+  fastify.decorate('messageApiToken', messageToken);
 }
 
 export default fp(messageApiPlugin, { name: 'messageApi' });

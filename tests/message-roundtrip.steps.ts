@@ -23,9 +23,10 @@ interface StoredMessage extends MessagePayload {
   createdAt: string;
 }
 
-interface DispatchEnvelope {
+interface DispatchEnvelope extends MessagePayload {
+  messageId: string;
   interactionId: string;
-  message: StoredMessage;
+  createdAt: string;
 }
 
 interface Receiver {
@@ -43,6 +44,7 @@ interface RoundtripState {
   baseUrl: string;
   endpointA: Endpoint;
   endpointB: Endpoint;
+  previousReceiverB?: Receiver;
   first?: AcceptedMessage;
   firstContent?: string;
   second?: AcceptedMessage;
@@ -111,19 +113,25 @@ Then(
     ]);
 
     assert.equal(receivedByB.interactionId, state.first.interactionId);
-    assertMessage(receivedByB.message, {
-      id: state.first.messageId,
-      origin: state.endpointA.id,
-      destination: state.endpointB.id,
-      content: state.firstContent,
-    });
+    assertMessage(
+      { ...receivedByB, id: receivedByB.messageId },
+      {
+        id: state.first.messageId,
+        origin: state.endpointA.id,
+        destination: state.endpointB.id,
+        content: state.firstContent,
+      },
+    );
     assert.equal(receivedByA.interactionId, state.first.interactionId);
-    assertMessage(receivedByA.message, {
-      id: state.second.messageId,
-      origin: state.endpointB.id,
-      destination: state.endpointA.id,
-      content: state.secondContent,
-    });
+    assertMessage(
+      { ...receivedByA, id: receivedByA.messageId },
+      {
+        id: state.second.messageId,
+        origin: state.endpointB.id,
+        destination: state.endpointA.id,
+        content: state.secondContent,
+      },
+    );
   },
 );
 
@@ -142,7 +150,8 @@ Then('the interaction lists both messages in order', async function (this: ICust
   assert.equal(directory.messages.length, 2);
   assert.equal(firstEntry.messageId, state.first.messageId);
   assert.equal(secondEntry.messageId, state.second.messageId);
-  assert.ok(BigInt(firstEntry.position) < BigInt(secondEntry.position));
+  assert.equal(firstEntry.position, '0');
+  assert.equal(secondEntry.position, '1');
 });
 
 Then(
@@ -168,6 +177,132 @@ Then(
     });
   },
 );
+
+Then(
+  'a submission to a {string} destination returns {int} without changing the interaction',
+  async function (this: ICustomWorld, mode: string, status: number) {
+    const state = getState(this);
+    assert.ok(state.first);
+    if (mode === 'disabled') {
+      await requestJson<unknown>(
+        `${state.baseUrl}/v1/endpoints/${state.endpointB.id}`,
+        {
+          method: 'PATCH',
+          headers: endpointHeaders(),
+          body: JSON.stringify({ enabled: false }),
+        },
+        200,
+      );
+    }
+    await requestJson<unknown>(
+      `${state.baseUrl}/v1/messages`,
+      {
+        method: 'POST',
+        headers: messageHeaders(),
+        body: JSON.stringify({
+          interactionId: state.first.interactionId,
+          message: {
+            origin: state.endpointA.id,
+            destination: mode === 'disabled' ? state.endpointB.id : `unknown-${randomUUID()}`,
+            content: 'must not persist',
+          },
+        }),
+      },
+      status,
+    );
+    const directory = await requestJson<InteractionDirectory>(
+      `${state.baseUrl}/v1/interactions/${state.first.interactionId}`,
+      { headers: messageHeaders() },
+      200,
+    );
+    assert.deepEqual(directory.messages, [{ messageId: state.first.messageId, position: '0' }]);
+  },
+);
+
+Given("B's HTTP receiver becomes unreachable", async function (this: ICustomWorld) {
+  await getState(this).endpointB.receiver.close();
+});
+
+Then('the accepted message can still be read back', async function (this: ICustomWorld) {
+  const state = getState(this);
+  assert.ok(state.first);
+  assert.ok(state.firstContent);
+  const message = await readMessage(state.baseUrl, state.first.messageId);
+  assertMessage(message, {
+    id: state.first.messageId,
+    origin: state.endpointA.id,
+    destination: state.endpointB.id,
+    content: state.firstContent,
+  });
+  const directory = await requestJson<InteractionDirectory>(
+    `${state.baseUrl}/v1/interactions/${state.first.interactionId}`,
+    { headers: messageHeaders() },
+    200,
+  );
+  assert.deepEqual(directory.messages, [{ messageId: state.first.messageId, position: '0' }]);
+});
+
+When(
+  'A submits the same message again in the same interaction',
+  async function (this: ICustomWorld) {
+    const state = getState(this);
+    assert.ok(state.first);
+    assert.ok(state.firstContent);
+    state.secondContent = state.firstContent;
+    state.second = await submitMessage(
+      state.baseUrl,
+      {
+        origin: state.endpointA.id,
+        destination: state.endpointB.id,
+        content: state.firstContent,
+      },
+      state.first.interactionId,
+    );
+  },
+);
+
+Then(
+  'the duplicate submissions have distinct message IDs and identical content',
+  async function (this: ICustomWorld) {
+    const state = getCompleteState(this);
+    assert.notEqual(state.first.messageId, state.second.messageId);
+    const [first, second] = await Promise.all([
+      readMessage(state.baseUrl, state.first.messageId),
+      readMessage(state.baseUrl, state.second.messageId),
+    ]);
+    assert.deepEqual({ ...second, id: first.id, createdAt: first.createdAt }, first);
+    assert.equal(first.content, state.firstContent);
+  },
+);
+
+When("B's endpoint address is updated to a new HTTP receiver", async function (this: ICustomWorld) {
+  const state = getState(this);
+  const receiver = await createReceiver();
+  this.cleanups.push(receiver.close);
+  state.previousReceiverB = state.endpointB.receiver;
+  await requestJson<unknown>(
+    `${state.baseUrl}/v1/endpoints/${state.endpointB.id}`,
+    {
+      method: 'PATCH',
+      headers: endpointHeaders(),
+      body: JSON.stringify({ address: receiver.address }),
+    },
+    200,
+  );
+  state.endpointB.receiver = receiver;
+});
+
+Then("only B's new receiver receives the accepted message", async function (this: ICustomWorld) {
+  const state = getState(this);
+  assert.ok(state.first);
+  assert.ok(state.firstContent);
+  assert.ok(state.previousReceiverB);
+  const received = await waitForMessage(state.endpointB.receiver, state.first.messageId);
+  assert.equal(received.interactionId, state.first.interactionId);
+  assert.equal(received.content, state.firstContent);
+  assert.equal(received.destination, state.endpointB.id);
+  assert.equal(state.previousReceiverB.messages.length, 0);
+});
 
 async function createReceiver(): Promise<Receiver> {
   const messages: DispatchEnvelope[] = [];
@@ -199,10 +334,12 @@ async function createReceiver(): Promise<Receiver> {
   return {
     address: `http://127.0.0.1:${address.port}/messages`,
     messages,
-    close: () =>
-      new Promise<void>((resolve, reject) => {
+    close: () => {
+      if (!server.listening) return Promise.resolve();
+      return new Promise<void>((resolve, reject) => {
         server.close((error) => (error ? reject(error) : resolve()));
-      }),
+      });
+    },
   };
 }
 
@@ -264,7 +401,7 @@ async function requestJson<T>(url: string, init: RequestInit, expectedStatus: nu
 
 async function waitForMessage(receiver: Receiver, messageId: string): Promise<DispatchEnvelope> {
   for (let attempt = 0; attempt < 200; attempt += 1) {
-    const message = receiver.messages.find((item) => item.message.id === messageId);
+    const message = receiver.messages.find((item) => item.messageId === messageId);
     if (message) return message;
     await new Promise((resolve) => setTimeout(resolve, 25));
   }

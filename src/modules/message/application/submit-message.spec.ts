@@ -221,6 +221,7 @@ test('dispatches only after commit and returns accepted without waiting for deli
 
   releaseCommit?.();
   const result = await accepted;
+  assert.equal(deliveryStarted, false);
   await flush();
 
   assert.deepEqual(result, {
