@@ -1,5 +1,4 @@
 import postgres from 'postgres';
-import { LogLevel } from '#src/config/env.ts';
 import { env } from '#src/config/index.ts';
 
 let sql: ReturnType<typeof postgres> | null = null;
@@ -12,18 +11,6 @@ export function getDb(): ReturnType<typeof postgres> {
       max: env.db.poolMax,
       idle_timeout: env.db.idleTimeout,
       connect_timeout: env.db.connectTimeout,
-      debug: (conn: number, query: string, params: unknown[], paramTypes: unknown[]) => {
-        if (env.log.level === LogLevel.debug) {
-          // biome-ignore lint/suspicious/noConsole: needed for debugging
-          console.debug(`
-    SQL::
-      Executing query: "${query.trim()}"
-      Params: ${JSON.stringify(params)}
-      Param Types: ${JSON.stringify(paramTypes)}
-      Connection: ${conn}
-    `);
-        }
-      },
     });
   }
   return sql;

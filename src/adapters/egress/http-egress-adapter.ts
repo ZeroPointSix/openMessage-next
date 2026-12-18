@@ -29,10 +29,18 @@ export class HttpEgressAdapter implements EgressAdapter {
       headers: {
         'content-type': 'application/json',
       },
-      body: JSON.stringify(envelope),
+      body: JSON.stringify({
+        messageId: envelope.message.id,
+        interactionId: envelope.interactionId,
+        origin: envelope.message.origin,
+        destination: envelope.message.destination,
+        content: envelope.message.content,
+        createdAt: envelope.message.createdAt,
+      }),
       signal: AbortSignal.timeout(this.#timeoutMs),
     });
 
+    await response.body?.cancel();
     if (!response.ok) {
       throw new Error(`HTTP egress returned status ${response.status}`);
     }

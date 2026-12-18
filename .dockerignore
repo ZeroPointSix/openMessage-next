@@ -16,6 +16,7 @@ doc/
 
 # Tests
 tests/
+**/*.spec.ts
 coverage/
 reports/
 screenshots/

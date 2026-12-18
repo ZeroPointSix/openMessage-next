@@ -141,7 +141,9 @@ function assertEndpointAddress(value: string): void {
     const parsed = new URL(value);
     if (
       (parsed.protocol === 'http:' || parsed.protocol === 'https:') &&
-      parsed.hostname.length > 0
+      parsed.hostname.length > 0 &&
+      parsed.username.length === 0 &&
+      parsed.password.length === 0
     ) {
       return;
     }
@@ -150,7 +152,7 @@ function assertEndpointAddress(value: string): void {
   }
   throw new EndpointRegistryError(
     'INVALID_REQUEST',
-    'address must be a valid HTTP(S) URL with a host',
+    'address must be a valid HTTP(S) URL with a host and no embedded credentials',
   );
 }
 

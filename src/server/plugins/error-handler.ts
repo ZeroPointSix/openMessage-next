@@ -27,6 +27,11 @@ const fastifyErrorCodesMap: Record<
     message: 'Validation error',
     error: 'Bad Request', // https://datatracker.ietf.org/doc/html/rfc7231#section-6.5.1
   }),
+  FST_UNDER_PRESSURE: () => ({
+    message: 'Service Unavailable',
+    error: 'Service Unavailable',
+    statusCode: 503,
+  }),
   FST_ERR_NOT_FOUND: () => ({
     message: 'Not Found',
     error: 'Not Found',

@@ -33,7 +33,14 @@ test('posts the exact message envelope as JSON', async () => {
   assert.equal(receivedInit?.method, 'POST');
   assert.equal(receivedInit?.redirect, 'manual');
   assert.deepEqual(receivedInit?.headers, { 'content-type': 'application/json' });
-  assert.equal(receivedInit?.body, JSON.stringify(envelope));
+  assert.deepEqual(JSON.parse(String(receivedInit?.body)), {
+    messageId: 'message-1',
+    interactionId: 'interaction-1',
+    origin: 'origin-1',
+    destination: 'destination-1',
+    content: 'hello',
+    createdAt: '2026-09-15T00:00:00.000Z',
+  });
   assert.ok(receivedInit?.signal instanceof AbortSignal);
 });
 
@@ -99,6 +106,28 @@ test('rejects a non-success HTTP response without reading its body', async () =>
   );
 });
 
+test('releases response streams for successful and failed delivery attempts', async () => {
+  for (const status of [200, 503]) {
+    let cancelled = false;
+    const adapter = new HttpEgressAdapter({
+      timeoutMs: 1000,
+      fetch: async () =>
+        new Response(
+          new ReadableStream({
+            cancel() {
+              cancelled = true;
+            },
+          }),
+          { status },
+        ),
+    });
+    const delivery = adapter.deliver('https://example.test/messages', envelope);
+    if (status === 200) await delivery;
+    else await assert.rejects(delivery, /HTTP egress returned status 503/);
+    assert.equal(cancelled, true);
+  }
+});
+
 test('aborts a stalled request when the configured timeout expires', async () => {
   const adapter = new HttpEgressAdapter({
     timeoutMs: 10,
@@ -108,7 +137,13 @@ test('aborts a stalled request when the configured timeout expires', async () =>
       }),
   });
 
-  await assert.rejects(adapter.deliver('https://example.test/messages', envelope), {
-    name: 'TimeoutError',
-  });
+  // A real socket keeps the event loop alive; this pending fetch stub does not.
+  const keepAlive = setInterval(() => undefined, 1000);
+  try {
+    await assert.rejects(adapter.deliver('https://example.test/messages', envelope), {
+      name: 'TimeoutError',
+    });
+  } finally {
+    clearInterval(keepAlive);
+  }
 });

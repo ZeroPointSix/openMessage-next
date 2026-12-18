@@ -4,13 +4,13 @@
 
 ## 当前阶段
 
-本仓库当前是 openMessage 后端重写母版，只允许清理和维护基础设施。
+本仓库按 2026-12-17 的 openMessage PRD / TRD 实现 P0 Core。
 
-- 禁止创建真实业务代码或迁移旧系统代码。
-- 禁止设计数据库 schema。
-- 禁止添加业务模块、Repository、Port、Domain、DTO、事件或路由作为占位。
-- 禁止提前接入 MCP、消息渠道、Provider SDK 或其他未来依赖。
-- 新的业务实现必须有单独的需求与设计评审。
+- 复用母版基础设施，实现 Message / Interaction / Endpoint，不迁移旧系统的业务状态机。
+- 业务表仅包含 messages、interactions、interaction_messages、endpoints；迁移使用 DBMate。
+- 落库即接受；投递尽力而为、只尝试一次，不添加 retry、outbox 或投递状态。
+- P1 CLI / MCP 在独立客户端仓库实现，不进入 Core；P2 UI 和渠道 Adapter 不在本阶段范围内。
+- 超出已评审范围的业务实现必须有单独的需求与设计评审。
 
 ## 工具链
 
@@ -42,7 +42,7 @@
 - `src/modules/` 承载业务模块；模块对外公开面只有 `index.ts` 与 `*.events.ts`，内部实现不对外。
 - `src/adapters/` 承载出站集成：持久化实现、外部服务/Provider SDK 封装。
 - `src/shared/` 与 `src/config/` 是叶子层：通用 CQRS、数据库、异常、工具代码与环境配置，不得反向依赖上层。
-- `/health` 必须始终可用，且不得依赖真实业务或数据库数据。
+- `/health` 检查进程与数据库连通性，不依赖业务数据；数据库不可达时返回非健康状态。
 - 上述边界由 `pnpm deps:validate`（dependency-cruiser）强制，规则见 `.dependency-cruiser.cjs`。
 
 ## 验证

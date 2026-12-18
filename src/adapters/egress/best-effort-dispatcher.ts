@@ -27,21 +27,22 @@ export class BestEffortDispatcher implements MessageDispatcher {
   dispatch(envelope: EgressEnvelope): void {
     let adapterName = 'unresolved';
 
-    void this.#deliver(envelope, (name) => {
-      adapterName = name;
-    }).catch((error: unknown) => {
-      this.#logger.error(
-        {
-          messageId: envelope.message.id,
-          interactionId: envelope.interactionId,
-          destination: envelope.message.destination,
-          adapter: adapterName,
-          // Plain object so Fastify/pino JSON keeps the failure details. The
-          // default serializer only expands the `err` key; Linear requires `error`.
-          error: toLoggableError(error),
-        },
-        'Best-effort egress delivery failed',
-      );
+    setImmediate(() => {
+      void this.#deliver(envelope, (name) => {
+        adapterName = name;
+      }).catch((error: unknown) => {
+        this.#logger.error(
+          {
+            messageId: envelope.message.id,
+            interactionId: envelope.interactionId,
+            destination: envelope.message.destination,
+            adapter: adapterName,
+            // Plain object so Fastify/pino JSON keeps the failure details.
+            error: toLoggableError(error),
+          },
+          'Best-effort egress delivery failed',
+        );
+      });
     });
   }
 
